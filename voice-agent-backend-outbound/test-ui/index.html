@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Outbound Voice Agent — Test Console</title>
+<style>
+  :root { --bg:#0f1420; --card:#192133; --line:#2a3550; --accent:#4f8cff; --ok:#3ecf8e; --txt:#e6ecf5; --mut:#8b9bb4; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:16px 24px; border-bottom:1px solid var(--line); background:#121a2b; position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:18px; }
+  header p { margin:4px 0 0; color:var(--mut); font-size:13px; }
+  .wrap { max-width:1100px; margin:0 auto; padding:24px; display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
+  .card h2 { margin:0 0 12px; font-size:15px; display:flex; align-items:center; gap:8px; }
+  .badge { background:var(--accent); color:#fff; font-size:11px; padding:2px 8px; border-radius:20px; }
+  label { display:block; font-size:12px; color:var(--mut); margin:10px 0 4px; }
+  input, textarea, select { width:100%; background:#0e1626; border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 10px; font-size:13px; font-family:inherit; }
+  textarea { resize:vertical; min-height:54px; }
+  button { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:9px 14px; font-size:13px; cursor:pointer; margin-top:12px; }
+  button.sec { background:#243150; }
+  button.ok { background:var(--ok); color:#06281c; }
+  button:hover { filter:brightness(1.08); }
+  .row { display:flex; gap:10px; }
+  .row > * { flex:1; }
+  .full { grid-column:1 / -1; }
+  .hint { font-size:11px; color:var(--mut); margin-top:6px; }
+  pre { background:#0a1120; border:1px solid var(--line); border-radius:8px; padding:12px; font-size:12px; max-height:280px; overflow:auto; white-space:pre-wrap; word-break:break-word; }
+  .pill { display:inline-block; font-size:11px; padding:2px 8px; border-radius:6px; background:#243150; margin:2px 4px 2px 0; }
+  .topbar { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
+  .topbar > div { flex:1; min-width:180px; }
+  code { color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>📞 Outbound Voice Agent — Test Console</h1>
+  <p>A throwaway UI to exercise the API: create an agent, add a Twilio number, make a campaign, add numbers, and place real calls.</p>
+</header>
+
+<div class="wrap">
+  <!-- CONNECTION -->
+  <div class="card full">
+    <h2><span class="badge">0</span> Connection</h2>
+    <div class="topbar">
+      <div>
+        <label>API Base URL</label>
+        <input id="baseUrl" placeholder="http://localhost:10000" />
+      </div>
+      <div>
+        <label>X-User-Id (UUID)</label>
+        <input id="userId" placeholder="paste or generate a UUID" />
+      </div>
+      <div style="flex:0 0 auto;">
+        <button class="sec" onclick="genUuid()">Generate UUID</button>
+        <button class="sec" onclick="ping()">Health check</button>
+      </div>
+    </div>
+    <div class="hint">Settings are saved in your browser. The same User-Id must be used across all steps so the records belong together.</div>
+  </div>
+
+  <!-- AGENT -->
+  <div class="card">
+    <h2><span class="badge">1</span> Create Agent (who speaks)</h2>
+    <label>Agent name</label>
+    <input id="ag_name" value="Supreme Sales Bot" />
+    <div class="row">
+      <div><label>Voice name</label><input id="ag_voice" value="Charon" /></div>
+      <div><label>Objective</label><input id="ag_obj" value="Qualify mobile purchase leads" /></div>
+    </div>
+    <label>Opening prompt (what the agent says first)</label>
+    <textarea id="ag_open">Hi! This is the team calling about our new mobile offers. Do you have a quick minute?</textarea>
+    <label>Qualification prompt</label>
+    <textarea id="ag_qual">Ask about their current phone, budget, and what brand they prefer. One question at a time.</textarea>
+    <label>Objection prompt</label>
+    <textarea id="ag_obj2">Stay calm, acknowledge, reframe with value. Never push if they decline.</textarea>
+    <label>Closing prompt</label>
+    <textarea id="ag_close">If interested, offer to book a callback and confirm a good time. Thank them warmly.</textarea>
+    <button onclick="createAgent()">Create agent</button>
+    <button class="sec" onclick="listAgents()">List agents</button>
+    <div class="hint">Selected agent id: <code id="sel_agent">—</code></div>
+  </div>
+
+  <!-- PHONE -->
+  <div class="card">
+    <h2><span class="badge">2</span> Add Twilio Number (which number)</h2>
+    <label>Phone number (E.164)</label>
+    <input id="ph_num" placeholder="+919876543210" />
+    <label>Account SID</label>
+    <input id="ph_sid" placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" />
+    <label>Auth token (encrypted server-side)</label>
+    <input id="ph_tok" type="password" placeholder="your Twilio auth token" />
+    <button onclick="addPhone()">Add number</button>
+    <button class="sec" onclick="listPhones()">List numbers</button>
+    <div class="hint">Selected phone id: <code id="sel_phone">—</code></div>
+  </div>
+
+  <!-- CAMPAIGN -->
+  <div class="card">
+    <h2><span class="badge">3</span> Create Campaign (bind agent + number)</h2>
+    <label>Campaign name</label>
+    <input id="cm_name" value="March Promo" />
+    <label>Agent</label>
+    <select id="cm_agent"></select>
+    <label>Phone number</label>
+    <select id="cm_phone"></select>
+    <label>Objective</label>
+    <input id="cm_obj" value="Book appointments" />
+    <div class="row">
+      <button onclick="refreshDropdowns()" class="sec">Refresh lists</button>
+      <button onclick="createCampaign()">Create campaign</button>
+    </div>
+    <button class="sec" onclick="listCampaigns()">List campaigns</button>
+    <div class="hint">Active campaign id: <code id="sel_campaign">—</code></div>
+  </div>
+
+  <!-- CONTACTS -->
+  <div class="card">
+    <h2><span class="badge">4</span> Add Numbers to Call</h2>
+    <label>Active campaign</label>
+    <select id="ct_campaign"></select>
+    <label>Contacts — one per line as <code>Name, +number</code></label>
+    <textarea id="ct_list" style="min-height:90px;">Rajesh, +919876500001
+Priya, +919876500002</textarea>
+    <div class="row">
+      <button onclick="addContacts()">Add contacts</button>
+      <button class="sec" onclick="listContacts()">List contacts</button>
+    </div>
+    <label>…or upload CSV (header: <code>name,phone_number</code>)</label>
+    <input id="ct_csv" type="file" accept=".csv" />
+    <button class="sec" onclick="uploadCsv()">Upload CSV</button>
+  </div>
+
+  <!-- RUN -->
+  <div class="card">
+    <h2><span class="badge">5</span> Run & Monitor</h2>
+    <label>Active campaign</label>
+    <select id="run_campaign"></select>
+    <div class="row">
+      <button class="ok" onclick="startCampaign()">▶ Start calling</button>
+      <button class="sec" onclick="pauseCampaign()">⏸ Pause</button>
+    </div>
+    <div class="row">
+      <button class="sec" onclick="getStats()">Stats</button>
+      <button class="sec" onclick="getCalls()">Call logs</button>
+      <button class="sec" onclick="getLeads()">Leads</button>
+    </div>
+    <div class="hint">After Start, the worker dials each number from the campaign's Twilio number and runs the Gemini conversation.</div>
+  </div>
+
+  <!-- OUTPUT -->
+  <div class="card full">
+    <h2>Output</h2>
+    <div id="ids"></div>
+    <pre id="out">Ready. Set the Base URL + User-Id above, then walk through steps 1 → 5.</pre>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = {
+  baseUrl: localStorage.getItem('ob_base') || 'http://localhost:10000',
+  userId: localStorage.getItem('ob_user') || '',
+  agentId: null, phoneId: null, campaignId: null,
+};
+$('baseUrl').value = state.baseUrl;
+$('userId').value = state.userId;
+$('baseUrl').addEventListener('change', e => { state.baseUrl = e.target.value.replace(/\/$/,''); localStorage.setItem('ob_base', state.baseUrl); });
+$('userId').addEventListener('change', e => { state.userId = e.target.value.trim(); localStorage.setItem('ob_user', state.userId); });
+
+function genUuid(){
+  const u = (crypto.randomUUID && crypto.randomUUID()) ||
+    'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&0x3|0x8)).toString(16);});
+  $('userId').value = u; state.userId = u; localStorage.setItem('ob_user', u);
+  show({info:'Generated a new User-Id. Use this same id for every step.', user_id:u});
+}
+
+function show(obj){ $('out').textContent = typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2); }
+function renderIds(){
+  $('ids').innerHTML =
+    `<span class="pill">agent: ${state.agentId||'—'}</span>` +
+    `<span class="pill">phone: ${state.phoneId||'—'}</span>` +
+    `<span class="pill">campaign: ${state.campaignId||'—'}</span>`;
+  $('sel_agent').textContent = state.agentId||'—';
+  $('sel_phone').textContent = state.phoneId||'—';
+  $('sel_campaign').textContent = state.campaignId||'—';
+}
+
+async function api(method, path, body, isForm){
+  if(!state.baseUrl){ show('Set the API Base URL first.'); throw new Error('no base'); }
+  const headers = { 'X-User-Id': state.userId };
+  let payload = body;
+  if(body && !isForm){ headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
+  const res = await fetch(state.baseUrl + path, { method, headers, body: payload });
+  const text = await res.text();
+  let data; try { data = JSON.parse(text); } catch { data = text; }
+  if(!res.ok){ show({ ERROR:`HTTP ${res.status}`, detail:data }); throw new Error('http '+res.status); }
+  show(data);
+  return data;
+}
+
+async function ping(){ try{ const r = await fetch(state.baseUrl + '/healthz'); show(await r.json()); }catch(e){ show('Health check failed: '+e.message); } }
+
+// 1 — AGENT
+async function createAgent(){
+  const data = await api('POST','/agents',{
+    agent_name:$('ag_name').value, voice_name:$('ag_voice').value, objective:$('ag_obj').value,
+    opening_prompt:$('ag_open').value, qualification_prompt:$('ag_qual').value,
+    objection_prompt:$('ag_obj2').value, closing_prompt:$('ag_close').value,
+  });
+  state.agentId = data.id; renderIds(); refreshDropdowns();
+}
+async function listAgents(){ await api('GET','/agents'); }
+
+// 2 — PHONE
+async function addPhone(){
+  const data = await api('POST','/phone-numbers',{
+    phone_number:$('ph_num').value, account_sid:$('ph_sid').value, auth_token:$('ph_tok').value,
+  });
+  state.phoneId = data.id; renderIds(); refreshDropdowns();
+}
+async function listPhones(){ await api('GET','/phone-numbers'); }
+
+// 3 — CAMPAIGN
+async function refreshDropdowns(){
+  try{
+    const [agents, phones, camps] = await Promise.all([
+      fetch(state.baseUrl+'/agents',{headers:{'X-User-Id':state.userId}}).then(r=>r.json()),
+      fetch(state.baseUrl+'/phone-numbers',{headers:{'X-User-Id':state.userId}}).then(r=>r.json()),
+      fetch(state.baseUrl+'/campaigns',{headers:{'X-User-Id':state.userId}}).then(r=>r.json()),
+    ]);
+    fillSelect('cm_agent', agents, a=>`${a.agent_name} (${a.id.slice(0,8)})`);
+    fillSelect('cm_phone', phones, p=>`${p.phone_number} (${p.id.slice(0,8)})`);
+    [ 'ct_campaign','run_campaign' ].forEach(id => fillSelect(id, camps, c=>`${c.campaign_name} · ${c.status} (${c.id.slice(0,8)})`));
+  }catch(e){ show('Could not load lists: '+e.message); }
+}
+function fillSelect(id, items, labeller){
+  const sel = $(id); const prev = sel.value;
+  sel.innerHTML = '';
+  (items||[]).forEach(it => { const o=document.createElement('option'); o.value=it.id; o.textContent=labeller(it); sel.appendChild(o); });
+  if(prev) sel.value = prev;
+}
+async function createCampaign(){
+  const data = await api('POST','/campaigns',{
+    campaign_name:$('cm_name').value, outbound_agent_id:$('cm_agent').value,
+    outbound_phone_number_id:$('cm_phone').value, objective:$('cm_obj').value,
+  });
+  state.campaignId = data.id; renderIds(); refreshDropdowns();
+}
+async function listCampaigns(){ await api('GET','/campaigns'); }
+
+// 4 — CONTACTS
+function activeCampaign(selId){ return $(selId).value || state.campaignId; }
+async function addContacts(){
+  const cid = activeCampaign('ct_campaign'); if(!cid) return show('Create/select a campaign first.');
+  const contacts = $('ct_list').value.split('\n').map(l=>l.trim()).filter(Boolean).map(line=>{
+    const i = line.lastIndexOf(',');
+    const name = i>=0 ? line.slice(0,i).trim() : null;
+    const phone = i>=0 ? line.slice(i+1).trim() : line.trim();
+    return { name, phone_number: phone, metadata:{} };
+  });
+  await api('POST',`/campaigns/${cid}/contacts`,{ contacts });
+}
+async function listContacts(){ const cid = activeCampaign('ct_campaign'); if(!cid) return show('Select a campaign.'); await api('GET',`/campaigns/${cid}/contacts`); }
+async function uploadCsv(){
+  const cid = activeCampaign('ct_campaign'); if(!cid) return show('Select a campaign.');
+  const f = $('ct_csv').files[0]; if(!f) return show('Choose a CSV file.');
+  const fd = new FormData(); fd.append('file', f);
+  await api('POST',`/campaigns/${cid}/csv-upload`, fd, true);
+}
+
+// 5 — RUN
+async function startCampaign(){ const cid = activeCampaign('run_campaign'); if(!cid) return show('Select a campaign.'); await api('POST',`/campaigns/${cid}/start`); }
+async function pauseCampaign(){ const cid = activeCampaign('run_campaign'); if(!cid) return show('Select a campaign.'); await api('POST',`/campaigns/${cid}/pause`); }
+async function getStats(){ const cid = activeCampaign('run_campaign'); if(!cid) return show('Select a campaign.'); await api('GET',`/campaigns/${cid}/stats`); }
+async function getCalls(){ const cid = activeCampaign('run_campaign'); if(!cid) return show('Select a campaign.'); await api('GET',`/campaigns/${cid}/calls`); }
+async function getLeads(){ const cid = activeCampaign('run_campaign'); if(!cid) return show('Select a campaign.'); await api('GET',`/campaigns/${cid}/leads`); }
+
+renderIds();
+if(state.userId && state.baseUrl) refreshDropdowns();
+</script>
+</body>
+</html>

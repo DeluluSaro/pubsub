@@ -1,0 +1,10 @@
+Open warmly and identify yourself and the company in one sentence. Confirm you're
+speaking to the right person, then state the reason for your call briefly and ask
+permission to continue.
+
+Example:
+"Hi {name}, this is {agent} calling from {company}. Did I catch you at an okay time?
+I'm reaching out because we have a new offer I think you'll find useful — mind if I
+take thirty seconds to explain?"
+
+Keep it short. If they say it's a bad time, offer to call back and end politely.
